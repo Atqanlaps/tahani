@@ -99,7 +99,7 @@ private fun TahaniApp(dao: CardDao, preferences: Preferences) {
     val cards by dao.observeCards().collectAsStateWithLifecycle(emptyList())
     val favorites by dao.observeFavorites().collectAsStateWithLifecycle(emptyList())
     val defaultFont by preferences.font.collectAsStateWithLifecycle("تجوّل")
-    val exportQuality by preferences.quality.collectAsStateWithLifecycle("مربع 1080")
+    val exportQuality by preferences.quality.collectAsStateWithLifecycle("قصة 1080 × 1920")
     var screen by remember { mutableStateOf("home") }
     var selected by remember { mutableStateOf(occasions.first()) }
     var editor by remember { mutableStateOf(EditorState(font = defaultFont)) }
@@ -208,7 +208,14 @@ private fun TahaniApp(dao: CardDao, preferences: Preferences) {
                 editor.textPosition, editor.lineSpacing, editor.decorations, editor.senderFirst, favorite ?: oldFavorite, System.currentTimeMillis()))
         }
     }
-    fun renderBitmap(): Bitmap = CardRenderer.render(context, editor, 1080, 1440)
+    fun renderBitmap(): Bitmap {
+        val (w, h) = when (exportQuality) {
+            "قصة 1080 × 1920" -> 1080 to 1920
+            "منشور 1080 × 1350" -> 1080 to 1350
+            else -> 1080 to 1080
+        }
+        return CardRenderer.render(context, editor, w, h)
+    }
 
     LaunchedEffect(toast) {
         if (toast.isNotBlank()) {
@@ -248,7 +255,7 @@ private fun TahaniApp(dao: CardDao, preferences: Preferences) {
                 text = { Text("اختر مقاس البطاقة") },
                 confirmButton = {
                     Column {
-                val formats = listOf("مربع 1080" to (1080 to 1080), "منشور 1080 × 1350" to (1080 to 1350), "قصة 1080 × 1920" to (1080 to 1920)).sortedByDescending { it.first == exportQuality }
+                val formats = listOf("قصة 1080 × 1920" to (1080 to 1920), "منشور 1080 × 1350" to (1080 to 1350), "مربع 1080" to (1080 to 1080)).sortedByDescending { it.first == exportQuality }
                 formats.forEach { (label, size) ->
                             TextButton(onClick = {
                                 showExport = false
@@ -678,7 +685,22 @@ private fun EditorScreen(
 
 @Composable
 private fun EditorTextSection(state: EditorState, onState: (EditorState) -> Unit) {
-    EditorSection("نص التهنئة", Icons.Default.Edit) {
+    var showMessagePicker by remember { mutableStateOf(false) }
+
+    EditorSection(
+        title = "نص التهنئة",
+        icon = Icons.Default.Edit,
+        action = {
+            TextButton(
+                onClick = { showMessagePicker = true },
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Icon(Icons.Default.AutoAwesome, null, modifier = Modifier.size(16.dp), tint = Emerald)
+                Spacer(Modifier.width(4.dp))
+                Text("تغيير التهنئة", color = Emerald, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    ) {
         OutlinedTextField(state.message, { onState(state.copy(message = it)) }, Modifier.fillMaxWidth().heightIn(min = 108.dp), label = { Text("اكتب تهنئتك") }, minLines = 3, shape = RoundedCornerShape(14.dp), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(state.sender, { onState(state.copy(sender = it)) }, Modifier.weight(1f), label = { Text("اسم المرسل") }, singleLine = true, shape = RoundedCornerShape(13.dp))
@@ -688,6 +710,122 @@ private fun EditorTextSection(state: EditorState, onState: (EditorState) -> Unit
             Text("موضع اسم المرسل", color = Ink, fontSize = 12.sp)
             ChoiceChip("البداية", state.senderFirst) { onState(state.copy(senderFirst = true)) }
             ChoiceChip("النهاية", !state.senderFirst) { onState(state.copy(senderFirst = false)) }
+        }
+    }
+
+    if (showMessagePicker) {
+        GreetingMessagePickerSheet(
+            occasionId = state.occasionId,
+            occasionTitle = state.occasionTitle,
+            onDismiss = { showMessagePicker = false },
+            onSelectMessage = { selectedMessage ->
+                onState(state.copy(message = selectedMessage))
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GreetingMessagePickerSheet(
+    occasionId: String,
+    occasionTitle: String,
+    onDismiss: () -> Unit,
+    onSelectMessage: (String) -> Unit
+) {
+    val messages = remember(occasionId) {
+        greetingMessages.filter { it.occasionId == occasionId }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Cream,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text(
+                        "اختر نص تهنئة آخر",
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = DeepGreen
+                    )
+                    Text(
+                        "نصوص $occasionTitle (يتم الحفاظ على الصورة والتصميم)",
+                        fontSize = 12.sp,
+                        color = Color.Gray
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, "إغلاق")
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 420.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = 24.dp)
+            ) {
+                items(messages) { msg ->
+                    Card(
+                        shape = RoundedCornerShape(17.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onSelectMessage(msg.text)
+                                onDismiss()
+                            }
+                    ) {
+                        Column(
+                            Modifier.padding(15.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "رسالة ${msg.id.substringAfterLast('-').toInt() + 1}",
+                                    color = Emerald,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    msg.length,
+                                    color = Color(0xFF8A8F89),
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Text(
+                                msg.text,
+                                color = Ink,
+                                fontSize = 14.sp,
+                                lineHeight = 22.sp
+                            )
+                            Text(
+                                "استخدم هذا النص  ←",
+                                color = Emerald,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.align(Alignment.Start)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -801,10 +939,16 @@ private fun backgroundLabels(occasionId: String): List<String> = when (occasionI
 }
 
 @Composable
-private fun EditorSection(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, content: @Composable ColumnScope.() -> Unit) {
+private fun EditorSection(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, action: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Icon(icon, null, tint = Emerald, modifier = Modifier.size(19.dp)); Text(title, color = DeepGreen, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(icon, null, tint = Emerald, modifier = Modifier.size(19.dp))
+                    Text(title, color = DeepGreen, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+                if (action != null) action()
+            }
             content()
         }
     }

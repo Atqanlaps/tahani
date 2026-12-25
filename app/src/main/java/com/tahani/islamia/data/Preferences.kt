@@ -15,7 +15,7 @@ class Preferences(private val context: Context) {
     private val neverUpdateKey = booleanPreferencesKey("never_show_update")
 
     val font = context.settingsStore.data.map { it[fontKey] ?: "تجوّل" }
-    val quality = context.settingsStore.data.map { it[qualityKey] ?: "مربع 1080" }
+    val quality = context.settingsStore.data.map { it[qualityKey] ?: "قصة 1080 × 1920" }
     val neverUpdate = context.settingsStore.data.map { it[neverUpdateKey] ?: false }
 
     suspend fun setFont(value: String) { context.settingsStore.edit { it[fontKey] = value } }
